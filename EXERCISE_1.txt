@@ -1,0 +1,248 @@
+/*
+DesignPatternsUseCases.java
+Single-file demos of 6 design-pattern use-cases:
+1) Behavioral: Observer, Strategy
+2) Creational: Singleton, Factory Method
+3) Structural: Adapter, Decorator
+ */
+
+public class DesignPatternsUseCases {
+
+    public static void main(String[] args) {
+        DemoRunner.runAll();
+    }
+    public static class DemoRunner {
+        public static void runAll() {
+            System.out.println("=== Design Patterns Use Cases Demo ===\n");
+
+            System.out.println("-- Behavioral #1: Observer Pattern (Stock Ticker) --");
+            ObserverDemo.run();
+            System.out.println();
+
+            System.out.println("-- Behavioral #2: Strategy Pattern (Compression) --");
+            StrategyDemo.run();
+            System.out.println();
+
+            System.out.println("-- Creational #1: Singleton Pattern (Configuration Manager) --");
+            SingletonDemo.run();
+            System.out.println();
+
+            System.out.println("-- Creational #2: Factory Method (Logger Factory) --");
+            FactoryMethodDemo.run();
+            System.out.println();
+
+            System.out.println("-- Structural #1: Adapter Pattern (Legacy Rectangle Adapter) --");
+            AdapterDemo.run();
+            System.out.println();
+
+            System.out.println("-- Structural #2: Decorator Pattern (Beverage + Add-ons) --");
+            DecoratorDemo.run();
+            System.out.println();
+
+            System.out.println("=== End of Demos ===");
+        }
+    }
+    public static class ObserverDemo {
+        interface Observer { void update(String symbol, double price); }
+        static class Subject {
+            private java.util.Map<String, Double> prices = new java.util.HashMap<>();
+            private java.util.List<Observer> observers = new java.util.ArrayList<>();
+            public void attach(Observer o) { observers.add(o); }
+            public void detach(Observer o) { observers.remove(o); }
+            public void setPrice(String symbol, double price) {
+                prices.put(symbol, price);
+                notifyObservers(symbol, price);
+            }
+            private void notifyObservers(String symbol, double price) {
+                for (Observer o : observers) o.update(symbol, price);
+            }
+        }
+
+        static class ConsoleDisplay implements Observer {
+            private final String id;
+            ConsoleDisplay(String id){ this.id = id; }
+            public void update(String symbol, double price){
+                System.out.printf("[%s] %s = %.2f\n", id, symbol, price);
+            }
+        }
+
+        public static void run(){
+            Subject ticker = new Subject();
+            ConsoleDisplay disp1 = new ConsoleDisplay("D1");
+            ConsoleDisplay disp2 = new ConsoleDisplay("D2");
+            ticker.attach(disp1);
+            ticker.attach(disp2);
+
+            ticker.setPrice("AAPL", 172.15);
+            // remove one observer
+            ticker.detach(disp2);
+            ticker.setPrice("GOOG", 2860.42);
+        }
+    }
+    public static class StrategyDemo {
+        interface CompressionStrategy { byte[] compress(byte[] data); String name(); }
+
+        static class ZipStrategy implements CompressionStrategy {
+            public byte[] compress(byte[] data){
+                // mock compression: return prefix + data
+                byte[] prefix = "ZIP:".getBytes();
+                byte[] out = new byte[prefix.length + data.length];
+                System.arraycopy(prefix,0,out,0,prefix.length);
+                System.arraycopy(data,0,out,prefix.length,data.length);
+                return out;
+            }
+            public String name(){ return "ZIP"; }
+        }
+
+        static class NullStrategy implements CompressionStrategy {
+            public byte[] compress(byte[] data){ return data; }
+            public String name(){ return "NONE"; }
+        }
+
+        static class Exporter {
+            private CompressionStrategy strategy;
+            Exporter(CompressionStrategy s){ this.strategy = s; }
+            void setStrategy(CompressionStrategy s){ this.strategy = s; }
+            void export(String filename, String content){
+                byte[] data = content.getBytes();
+                byte[] compressed = strategy.compress(data);
+                System.out.printf("Exported '%s' using %s (size %d -> %d bytes)\n",
+                                  filename, strategy.name(), data.length, compressed.length);
+            }
+        }
+
+        public static void run(){
+            Exporter exporter = new Exporter(new NullStrategy());
+            exporter.export("report.txt", "Hello world - report");
+            exporter.setStrategy(new ZipStrategy());
+            exporter.export("report.zip", "Hello world - report");
+        }
+    }
+    public static class SingletonDemo {
+        public static class Configuration {
+            private static volatile Configuration instance;
+            private java.util.Properties props = new java.util.Properties();
+
+            private Configuration(){
+                // private constructor - imagine loading defaults
+                props.setProperty("env","production");
+            }
+
+            public static Configuration getInstance(){
+                if (instance == null){
+                    synchronized(Configuration.class){
+                        if (instance == null) instance = new Configuration();
+                    }
+                }
+                return instance;
+            }
+
+            public void set(String k, String v){ props.setProperty(k,v); }
+            public String get(String k){ return props.getProperty(k); }
+        }
+
+        public static void run(){
+            Configuration a = Configuration.getInstance();
+            Configuration b = Configuration.getInstance();
+            a.set("app.name","DesignDemo");
+            System.out.println("Same instance? " + (a==b));
+            System.out.println("app.name = " + b.get("app.name"));
+        }
+    }
+    public static class FactoryMethodDemo {
+        interface Logger { void log(String message); }
+        static class ConsoleLogger implements Logger { public void log(String message){ System.out.println("CONSOLE: " + message); } }
+        static class FileLogger implements Logger {
+            public void log(String message){ System.out.println("FILE: (pretend write) " + message); }
+        }
+
+        static abstract class LoggerFactory {
+            public abstract Logger createLogger();
+            // common factory method behaviour
+            public void logStartup(String msg){
+                Logger l = createLogger();
+                l.log("[startup] " + msg);
+            }
+        }
+
+        static class ConsoleLoggerFactory extends LoggerFactory { public Logger createLogger(){ return new ConsoleLogger(); } }
+        static class FileLoggerFactory extends LoggerFactory { public Logger createLogger(){ return new FileLogger(); } }
+
+        public static void run(){
+            LoggerFactory factory = new ConsoleLoggerFactory();
+            factory.logStartup("Using console logger");
+
+            factory = new FileLoggerFactory();
+            factory.logStartup("Using file logger");
+        }
+    }
+    // Use case: system expects Shape interface but we have a legacy API with different method names
+    public static class AdapterDemo {
+        // Target interface used by client code
+        interface Shape { void draw(int x1, int y1, int x2, int y2); }
+
+        // Legacy API we cannot change
+        static class LegacyRectangle {
+            public void drawRect(int x, int y, int w, int h){
+                System.out.printf("LegacyRectangle.drawRect(x=%d,y=%d,w=%d,h=%d)\n", x,y,w,h);
+            }
+        }
+
+        // Adapter converts between interfaces
+        static class RectangleAdapter implements Shape {
+            private final LegacyRectangle adaptee;
+            RectangleAdapter(LegacyRectangle r){ this.adaptee = r; }
+            public void draw(int x1, int y1, int x2, int y2){
+                int x = Math.min(x1,x2);
+                int y = Math.min(y1,y2);
+                int w = Math.abs(x2-x1);
+                int h = Math.abs(y2-y1);
+                adaptee.drawRect(x,y,w,h);
+            }
+        }
+
+        public static void run(){
+            Shape rect = new RectangleAdapter(new LegacyRectangle());
+            // client code uses Shape.draw but adaptee accepts different params
+            rect.draw(10, 20, 30, 60);
+        }
+    }
+    // Use case: beverage ordering where add-ons (milk, sugar) enhance base beverage cost/description
+    public static class DecoratorDemo {
+        interface Beverage { String getDescription(); double cost(); }
+        static class Espresso implements Beverage {
+            public String getDescription(){ return "Espresso"; }
+            public double cost(){ return 1.50; }
+        }
+
+        // Base decorator
+        static abstract class AddOnDecorator implements Beverage {
+            protected final Beverage beverage;
+            AddOnDecorator(Beverage b){ this.beverage = b; }
+            public String getDescription(){ return beverage.getDescription(); }
+            public double cost(){ return beverage.cost(); }
+        }
+
+        static class Milk extends AddOnDecorator {
+            Milk(Beverage b){ super(b); }
+            public String getDescription(){ return beverage.getDescription() + ", Milk"; }
+            public double cost(){ return beverage.cost() + 0.30; }
+        }
+
+        static class Sugar extends AddOnDecorator {
+            Sugar(Beverage b){ super(b); }
+            public String getDescription(){ return beverage.getDescription() + ", Sugar"; }
+            public double cost(){ return beverage.cost() + 0.10; }
+        }
+
+        public static void run(){
+            Beverage drink = new Espresso();
+            System.out.printf("Order: %s -> $%.2f\n", drink.getDescription(), drink.cost());
+
+            Beverage withMilk = new Milk(drink);
+            Beverage withMilkSugar = new Sugar(withMilk);
+            System.out.printf("Order: %s -> $%.2f\n", withMilkSugar.getDescription(), withMilkSugar.cost());
+        }
+    }
+
+}

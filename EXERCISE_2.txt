@@ -1,0 +1,133 @@
+/*
+Mars Rover Simulation
+Requirements:
+- Encapsulate commands (M, L, R) using Command Pattern.
+- Use Composite Pattern for grid and obstacles.
+- OOP: no raw if-else chains for direction/command logic.
+ */
+
+import java.util.*;
+
+public class MarsRoverSimulation {
+    public static void main(String[] args) {
+        Grid grid = new Grid(10, 10);
+        grid.add(new Obstacle(2, 2));
+        grid.add(new Obstacle(3, 5));
+
+        Rover rover = new Rover(new Position(0, 0), Direction.NORTH, grid);
+
+        List<Command> commands = Arrays.asList(
+            new MoveCommand(rover),
+            new MoveCommand(rover),
+            new RightCommand(rover),
+            new MoveCommand(rover),
+            new LeftCommand(rover),
+            new MoveCommand(rover)
+        );
+
+        commands.forEach(Command::execute);
+
+        System.out.println(rover.report());
+    }
+}
+class Position {
+    private final int x, y;
+    public Position(int x, int y) { this.x = x; this.y = y; }
+    public int getX() { return x; }
+    public int getY() { return y; }
+    public Position translate(int dx, int dy) { return new Position(x + dx, y + dy); }
+    @Override public boolean equals(Object o){
+        if(!(o instanceof Position)) return false;
+        Position p = (Position)o;
+        return x==p.x && y==p.y;
+    }
+    @Override public int hashCode(){ return Objects.hash(x,y); }
+    @Override public String toString(){ return "("+x+","+y+")"; }
+}
+interface Direction {
+    Direction turnLeft();
+    Direction turnRight();
+    Position move(Position p);
+    String name();
+
+    Direction NORTH = new Direction(){
+        public Direction turnLeft(){ return WEST; }
+        public Direction turnRight(){ return EAST; }
+        public Position move(Position p){ return p.translate(0,1); }
+        public String name(){ return "N"; }
+    };
+    Direction SOUTH = new Direction(){
+        public Direction turnLeft(){ return EAST; }
+        public Direction turnRight(){ return WEST; }
+        public Position move(Position p){ return p.translate(0,-1); }
+        public String name(){ return "S"; }
+    };
+    Direction EAST = new Direction(){
+        public Direction turnLeft(){ return NORTH; }
+        public Direction turnRight(){ return SOUTH; }
+        public Position move(Position p){ return p.translate(1,0); }
+        public String name(){ return "E"; }
+    };
+    Direction WEST = new Direction(){
+        public Direction turnLeft(){ return SOUTH; }
+        public Direction turnRight(){ return NORTH; }
+        public Position move(Position p){ return p.translate(-1,0); }
+        public String name(){ return "W"; }
+    };
+}
+interface Command { void execute(); }
+
+class MoveCommand implements Command {
+    private final Rover rover;
+    public MoveCommand(Rover r){ this.rover = r; }
+    public void execute(){ rover.move(); }
+}
+class LeftCommand implements Command {
+    private final Rover rover;
+    public LeftCommand(Rover r){ this.rover = r; }
+    public void execute(){ rover.turnLeft(); }
+}
+class RightCommand implements Command {
+    private final Rover rover;
+    public RightCommand(Rover r){ this.rover = r; }
+    public void execute(){ rover.turnRight(); }
+}
+interface GridComponent {
+    boolean contains(Position p);
+}
+class Obstacle implements GridComponent {
+    private final Position pos;
+    public Obstacle(int x, int y){ this.pos = new Position(x,y); }
+    public boolean contains(Position p){ return pos.equals(p); }
+    @Override public String toString(){ return "Obstacle at "+pos; }
+}
+class Grid implements GridComponent {
+    private final int width, height;
+    private final List<GridComponent> children = new ArrayList<>();
+    public Grid(int w, int h){ this.width=w; this.height=h; }
+    public void add(GridComponent c){ children.add(c); }
+    public boolean contains(Position p){
+        if(p.getX()<0 || p.getY()<0 || p.getX()>=width || p.getY()>=height) return true; // treat out-of-bounds as obstacle
+        for(GridComponent c: children){
+            if(c.contains(p)) return true;
+        }
+        return false;
+    }
+}
+class Rover {
+    private Position pos;
+    private Direction dir;
+    private final Grid grid;
+
+    public Rover(Position start, Direction d, Grid g){ this.pos=start; this.dir=d; this.grid=g; }
+
+    public void move(){
+        Position next = dir.move(pos);
+        if(!grid.contains(next)) pos = next;
+    }
+    public void turnLeft(){ dir = dir.turnLeft(); }
+    public void turnRight(){ dir = dir.turnRight(); }
+    public String report(){
+        return String.format("Rover is at %s facing %s.", pos, dir.name());
+    }
+}
